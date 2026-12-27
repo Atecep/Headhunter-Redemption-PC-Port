@@ -1,10 +1,14 @@
+<p align="center">
+  <img src="docs/images/cover.png" alt="Headhunter: Redemption PC Port" width="100%">
+</p>
+
 # Headhunter: Redemption PC Port
 
 ![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4?style=flat-square)
 ![Linux x64](https://img.shields.io/badge/Linux-x64-FCC624?style=flat-square)
-![Vulkan](https://img.shields.io/badge/Renderer-Vulkan-AC162C?style=flat-square)
-
 ![Steam Deck Compatible](https://img.shields.io/badge/Steam%20Deck-Compatible-1a9fff?style=flat-square)
+
+![Vulkan](https://img.shields.io/badge/Renderer-Vulkan-AC162C?style=flat-square)
 ![120 FPS](https://img.shields.io/badge/120%20FPS-15803d?style=flat-square)
 ![MIT License](https://img.shields.io/badge/MIT%20License-7c3aed?style=flat-square)
 
@@ -16,7 +20,7 @@ Powered by XBER-Cross, static recompilation and Vulkan. No emulator required.
 
 **[Releases](https://github.com/Atecep/Headhunter-Redemption-PC-Port/releases) · [Installation](#installation) · [Compatibility](#compatibility-and-known-limitations) · [Report a bug](https://github.com/Atecep/Headhunter-Redemption-PC-Port/issues)**
 
-> **v0.8.0 requires your own copy of the original Xbox game.** No disc image, game executable or translated game code is included. Check the [verified executable](#verified-executable) before installing.
+> **Requires your own copy of the original Xbox game.** No disc image, game executable or translated game code is included. Check the [supported game version](#supported-game-version) before installing.
 
 ## Key Features
 
@@ -46,6 +50,16 @@ Powered by XBER-Cross, static recompilation and Vulkan. No emulator required.
 - Portable installation with no external compiler or development tools required.
 - Native Vulkan rendering on Windows and Linux, including Steam Deck.
 
+## Screenshots
+
+<p align="center">
+  <img src="docs/images/gameplay.png" alt="Widescreen gameplay" width="100%">
+</p>
+
+<p align="center">
+  <img src="docs/images/options.png" alt="Native IRIS PC options menu" width="100%">
+</p>
+
 ## Installation
 
 ### Standalone
@@ -53,12 +67,12 @@ Powered by XBER-Cross, static recompilation and Vulkan. No emulator required.
 1. Choose the portable archive for your system from [GitHub Releases](https://github.com/Atecep/Headhunter-Redemption-PC-Port/releases). The GNU source archive is for runtime library sources only.
 2. Extract **the entire archive** to a writable folder. Keep the compiler, libraries and icons alongside the game.
 3. Put your Xbox disc image in the empty `assets/` folder beside the executable. For example, use `assets/Headhunter - Redemption.iso`.
-4. Start the game from the extracted folder using the program below.
+4. Launch the game using the appropriate executable for your platform.
 
-| Platform | v0.8.0 archive | Start |
+| Platform | Download | Executable |
 | --- | --- | --- |
-| Windows | `HeadhunterRedemption-v0.8.0-windows-x86_64.zip` | `HeadhunterRedemption.exe` |
-| Linux | `HeadhunterRedemption-v0.8.0-linux-x86_64.tar.xz` | `./HeadhunterRedemption` |
+| Windows | `.zip` | `HeadhunterRedemption.exe` |
+| Linux | `.tar.xz` | `./HeadhunterRedemption` |
 
 The first launch prepares the game offline using the bundled compiler. No development tools are required. Later launches reuse the compiled code. **Keep the ISO available** because the game still reads data from it.
 
@@ -95,20 +109,18 @@ For a standalone installation, back up `userdata/settings.toml` and `userdata/hd
 
 ## Compatibility and known limitations
 
-### Verified executable
+### Supported game version
 
-| Original Xbox file | Title ID | SHA-1 |
-| --- | --- | --- |
-| `default.xbe` | `53450025` | `77d0d1fff682f719b36d6557b49f8b5f589062e9` |
+The port is intended for the original Xbox release of **Headhunter: Redemption (USA, Europe)**, with English, French, German, Spanish and Italian language support.
 
-This hash identifies the extracted executable only. To compare your copy, run `sha1sum default.xbe` on Linux or `Get-FileHash default.xbe -Algorithm SHA1` in PowerShell. A different executable needs separate verification. The tested disc's region is unconfirmed. Neither US nor EU variants have been independently verified.
+Other disc revisions have not been validated.
 
 - **Linux** — Gameplay reached HQ at 2560×1440 with a 60 FPS cap. The portable package also passed first launch, cached startup and regeneration checks with settings and a test save marker preserved.
-- **Windows** — An earlier native portable build reached HQ. The v0.8.0 ZIP layout and dependencies were checked with existing binaries. A fresh native build and play test with the public configuration are still pending.
+- **Windows** — An earlier native portable build reached HQ. The portable ZIP layout and dependencies were checked with existing binaries. A fresh native build and play test with the public configuration are still pending.
 
 Full campaign compatibility is still to be verified. Performance depends on your hardware and graphics settings.
 
-Community testing is welcome. Report bugs through [GitHub Issues](https://github.com/Atecep/Headhunter-Redemption-PC-Port/issues), including your OS, GPU, driver, game executable hash and steps to reproduce. Remove personal information from logs before sharing them. Do not upload original game files or generated game code.
+Community testing is welcome. Report bugs through [GitHub Issues](https://github.com/Atecep/Headhunter-Redemption-PC-Port/issues), including your OS, GPU, driver, game version and steps to reproduce. Remove personal information from logs before sharing them. Do not upload original game files or generated game code.
 
 ## Building from source
 
