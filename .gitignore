@@ -1,0 +1,63 @@
+# Local game files and generated title metadata
+/assets/
+*.[iI][sS][oO]
+*.[xX][bB][eE]
+*.[xX][bB][xX]
+*.[xX][mM][vV]
+*.[gG][rR][pP]
+*.[gG][rR][lL]
+/config/game.toml*
+signatures.toml*
+ltcg_*.toml*
+*.[xX][iI][sS][oO]
+*.[xX][pP][rR]
+*.[aA][mM][rR]
+*.[xX][pP][uU]
+
+# Build products and local packaging
+/build/
+/out/
+/generated/
+/cmake-build-*/
+/CMakeUserPresets.json
+/CMakeCache.txt
+/CMakeFiles/
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.dll
+*.exe
+*.pdb
+*.zip
+*.tar.xz
+
+# Runtime profiles, recordings and diagnostics
+userdata/
+recompdata/
+hdd/
+logs/
+replays/
+CrashDumps/
+settings.toml
+*.input
+*.replay
+*.log
+*.dmp
+*.bmp
+*.spv
+
+# Private notes, caches and editor settings
+DEVELOPMENT_HISTORY.md
+.local/
+.cache/
+__pycache__/
+*.py[cod]
+.vs/
+.vscode/
+.idea/
+
+# Local development reports belong in the external archive.
+/INITIAL_TECHNICAL_ASSESSMENT.md
+/docs/PHASE_*.md

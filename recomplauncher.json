@@ -1,0 +1,418 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "repo": "Atecep/Headhunter-Redemption-PC-Port",
+  "name": "Headhunter: Redemption PC Port",
+  "inputs": [
+    {
+      "id": "game",
+      "role": "game",
+      "label": "Headhunter: Redemption (original Xbox ISO)",
+      "help": "Select your own Xbox disc image. Keep the ISO available for future launches.",
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "iso"
+          ]
+        }
+      ],
+      "check": {
+        "xdvdfs": "default.xbe"
+      },
+      "destination": "assets/Headhunter - Redemption.iso"
+    }
+  ],
+  "start": {
+    "program": [
+      "HeadhunterRedemption",
+      "HeadhunterRedemption.exe"
+    ],
+    "args": []
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "toml",
+      "file": [
+        {
+          "path": "{data}/settings.toml"
+        }
+      ]
+    }
+  ],
+  "saves": [
+    "{data}/hdd",
+    "{data}/settings.toml"
+  ],
+  "folders": {
+    "saves": [
+      {
+        "path": "{data}/hdd"
+      }
+    ],
+    "logs": [
+      {
+        "path": "{data}/logs"
+      }
+    ],
+    "replays": [
+      {
+        "path": "{data}/replays"
+      }
+    ]
+  },
+  "settings": [
+    {
+      "id": "display_mode",
+      "label": "Display mode",
+      "group": "Display",
+      "choices": [
+        {
+          "label": "Borderless",
+          "set": {
+            "display_mode": "\"borderless\""
+          }
+        },
+        {
+          "label": "Fullscreen",
+          "set": {
+            "display_mode": "\"fullscreen\""
+          }
+        },
+        {
+          "label": "Windowed",
+          "set": {
+            "display_mode": "\"windowed\""
+          }
+        }
+      ],
+      "defaults": {
+        "display_mode": "\"borderless\""
+      }
+    },
+    {
+      "id": "resolution",
+      "label": "Resolution",
+      "group": "Display",
+      "choices": [
+        {
+          "label": "Desktop",
+          "set": {
+            "width": "0",
+            "height": "0"
+          }
+        },
+        {
+          "label": "1280 × 720",
+          "set": {
+            "width": "1280",
+            "height": "720"
+          }
+        },
+        {
+          "label": "1600 × 900",
+          "set": {
+            "width": "1600",
+            "height": "900"
+          }
+        },
+        {
+          "label": "1920 × 1080",
+          "set": {
+            "width": "1920",
+            "height": "1080"
+          }
+        },
+        {
+          "label": "2560 × 1440",
+          "set": {
+            "width": "2560",
+            "height": "1440"
+          }
+        },
+        {
+          "label": "3440 × 1440",
+          "set": {
+            "width": "3440",
+            "height": "1440"
+          }
+        },
+        {
+          "label": "3840 × 2160",
+          "set": {
+            "width": "3840",
+            "height": "2160"
+          }
+        }
+      ],
+      "defaults": {
+        "width": "0",
+        "height": "0"
+      }
+    },
+    {
+      "id": "aspect_ratio",
+      "label": "Aspect ratio",
+      "group": "Display",
+      "choices": [
+        {
+          "label": "Auto",
+          "set": {
+            "aspect_ratio": "\"auto\""
+          }
+        },
+        {
+          "label": "4:3",
+          "set": {
+            "aspect_ratio": "\"4:3\""
+          }
+        },
+        {
+          "label": "16:9",
+          "set": {
+            "aspect_ratio": "\"16:9\""
+          }
+        },
+        {
+          "label": "16:10",
+          "set": {
+            "aspect_ratio": "\"16:10\""
+          }
+        },
+        {
+          "label": "21:9",
+          "set": {
+            "aspect_ratio": "\"21:9\""
+          }
+        },
+        {
+          "label": "32:9",
+          "set": {
+            "aspect_ratio": "\"32:9\""
+          }
+        }
+      ],
+      "defaults": {
+        "aspect_ratio": "\"auto\""
+      }
+    },
+    {
+      "id": "ultrawide",
+      "label": "Ultrawide",
+      "group": "Display",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "ultrawide": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "ultrawide": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "ultrawide": "true"
+      }
+    },
+    {
+      "id": "fps_cap",
+      "label": "Frame Rate Limit",
+      "group": "Display",
+      "choices": [
+        {
+          "label": "30 FPS",
+          "set": {
+            "fps_cap": "30"
+          }
+        },
+        {
+          "label": "60 FPS",
+          "set": {
+            "fps_cap": "60"
+          }
+        },
+        {
+          "label": "120 FPS",
+          "set": {
+            "fps_cap": "120"
+          }
+        }
+      ],
+      "defaults": {
+        "fps_cap": "60"
+      }
+    },
+    {
+      "id": "vsync",
+      "label": "Vertical sync",
+      "group": "Display",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "vsync": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "vsync": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "vsync": "true"
+      }
+    },
+    {
+      "id": "fps_counter",
+      "label": "FPS counter",
+      "group": "Display",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "fps_counter": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "fps_counter": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "fps_counter": "false"
+      }
+    },
+    {
+      "id": "render_percent",
+      "label": "Render scale",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "50%",
+          "set": {
+            "render_percent": "50"
+          }
+        },
+        {
+          "label": "75%",
+          "set": {
+            "render_percent": "75"
+          }
+        },
+        {
+          "label": "100%",
+          "set": {
+            "render_percent": "100"
+          }
+        },
+        {
+          "label": "125%",
+          "set": {
+            "render_percent": "125"
+          }
+        },
+        {
+          "label": "150%",
+          "set": {
+            "render_percent": "150"
+          }
+        },
+        {
+          "label": "200%",
+          "set": {
+            "render_percent": "200"
+          }
+        }
+      ],
+      "defaults": {
+        "render_percent": "100"
+      }
+    },
+    {
+      "id": "anti_aliasing",
+      "label": "Anti-aliasing",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "anti_aliasing": "\"off\""
+          }
+        },
+        {
+          "label": "SMAA",
+          "set": {
+            "anti_aliasing": "\"smaa\""
+          }
+        }
+      ],
+      "defaults": {
+        "anti_aliasing": "\"off\""
+      }
+    },
+    {
+      "id": "anisotropic_filtering",
+      "label": "Anisotropic filtering",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "anisotropic_filtering": "0"
+          }
+        },
+        {
+          "label": "2×",
+          "set": {
+            "anisotropic_filtering": "2"
+          }
+        },
+        {
+          "label": "4×",
+          "set": {
+            "anisotropic_filtering": "4"
+          }
+        },
+        {
+          "label": "8×",
+          "set": {
+            "anisotropic_filtering": "8"
+          }
+        },
+        {
+          "label": "16×",
+          "set": {
+            "anisotropic_filtering": "16"
+          }
+        }
+      ],
+      "defaults": {
+        "anisotropic_filtering": "0"
+      }
+    },
+    {
+      "id": "sharpening_percent",
+      "label": "Sharpening (%)",
+      "group": "Graphics",
+      "slider": {
+        "key": "sharpening_percent",
+        "min": 0,
+        "max": 100,
+        "step": 5,
+        "format": "%.0f"
+      },
+      "defaults": {
+        "sharpening_percent": "0"
+      }
+    }
+  ]
+}

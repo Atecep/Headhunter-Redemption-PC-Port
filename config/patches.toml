@@ -1,0 +1,1105 @@
+# Headhunter Redemption, title 53450025, XDK 5849
+# XBE SHA-1 77d0d1fff682f719b36d6557b49f8b5f589062e9
+# Static recompilation detects the single-vector variant from the retail XBE.
+# The asset-free portable host needs the same register ABI before first launch.
+[abi]
+D3DDevice_SetVertexShaderConstant1Fast = ["ecx", "edx"]
+
+[functions]
+"0x57480" = ""  # pause menu Quit Game confirmation, called at 0x5A1FA
+"0x224130" = ""  # indirect entry from 0x1E4846
+
+[symbols]
+D3DDevice_BeginPush = 0x298EF0
+D3DDevice_EndPush = 0x298F10
+
+# The world calls these once per update. Keep the original frame counter
+# and integer countdown in console ticks while still polling on every pass.
+[[hook]]
+at = 0x53D40
+call = "BetweenWorldTicks"
+on_true = 0x53D46
+
+[[hook]]
+at = 0xB7172
+call = "BetweenWorldTicks"
+on_true = 0xB7176
+
+# Don't repeat periodic work when two updates share one tick. Targets are
+# the original nonzero-remainder branches (including the parity test).
+[[hook]]
+at = 0xB7091
+call = "BetweenWorldTicks"
+on_true = 0xB70AA
+
+[[hook]]
+at = 0xB71A4
+call = "BetweenWorldTicks"
+on_true = 0xB71BD
+
+[[hook]]
+at = 0x7CA81
+call = "BetweenWorldTicks"
+on_true = 0x7CB67
+
+[[hook]]
+at = 0xAC622
+call = "BetweenWorldTicks"
+on_true = 0xAC69D
+
+[[hook]]
+at = 0xFDECB
+call = "BetweenWorldTicks"
+on_true = 0xFDEEE
+
+[[hook]]
+at = 0xFDF05
+call = "BetweenWorldTicks"
+on_true = 0xFE093
+
+[[hook]]
+at = 0x148F77
+call = "BetweenWorldTicks"
+on_true = 0x148F9C
+
+[[hook]]
+at = 0x15B20E
+call = "BetweenWorldTicks"
+on_true = 0x15B22D
+
+[[hook]]
+at = 0x15B365
+call = "BetweenWorldTicks"
+on_true = 0x15B477
+
+[[hook]]
+at = 0x15E39E
+call = "BetweenWorldTicks"
+on_true = 0x15E5F1
+
+[[hook]]
+at = 0x161D54
+call = "BetweenWorldTicks"
+on_true = 0x161F57
+
+[[hook]]
+at = 0x16208B
+call = "BetweenWorldTicks"
+on_true = 0x1621B1
+
+[[hook]]
+at = 0x163EF6
+call = "BetweenWorldTicks"
+on_true = 0x163F15
+
+[[hook]]
+at = 0x1679C4
+call = "BetweenWorldTicks"
+on_true = 0x1679E1
+
+[[hook]]
+at = 0x1679FB
+call = "BetweenWorldTicks"
+on_true = 0x167A1F
+
+# Frame-based timer quantum loaded by the automatic sweep.
+[[hook]]
+at = 0x81DD0
+after = true
+call = "WorldTimerQuantum"
+
+# Pause/Map/UI/Menu writers to global 30Hz counter ds:0x34081C (world writer 0x53D40
+# is already gated by BetweenWorldTicks). Keeping all writers on the same 30Hz UI clock
+# fixes reticle oscillations (0x7A7D8/0x7A830) and Map/UI timers above 30 FPS.
+[[hook]]
+at = 0x5964D
+call = "BetweenUiTicks"
+on_true = 0x59654
+
+[[hook]]
+at = 0x5A603
+call = "BetweenUiTicks"
+on_true = 0x5A609
+
+[[hook]]
+at = 0x5C475
+call = "BetweenUiTicks"
+on_true = 0x5C47B
+
+# Aiming reticle exponential smoothing filters (sub_00079EC0) on [esi+0x94]/[esi+0x98].
+[[hook]]
+at = 0x79FE0
+after = true
+call = "ReticleGain1"
+
+[[hook]]
+at = 0x7A1A2
+after = true
+call = "ReticleGain2"
+
+# Pause / IRIS overlay context marker for Phase 6.4 menu input overrides.
+[[hook]]
+at = 0x596BC
+call = "MenuOverlayTick"
+
+# Root pause menu marker (0x57FF0, case 4) so Escape triggers the original immediate resume (Start).
+[[hook]]
+at = 0x58046
+call = "PauseRootTick"
+
+# Code Breaker (puzzle_6808) context marker so generic menu overrides stay disabled.
+[[hook]]
+at = 0x10F480
+call = "CodeBreakerTick"
+
+# Universal Font::DrawChar quad emit (RwIm2DRenderPrimitive) for Phase 6.6 high-res button icons.
+# Returning true skips the draw call (0x35C4E) without touching the reused vertex buffer alpha.
+[[hook]]
+at = 0x35C48
+call = "DrawFontGlyph"
+on_true = 0x35C4E
+
+# Title screen pulsing "PRESS START" text draw (0x5B18B) for dynamic device-appropriate Start prompt.
+[[hook]]
+at = 0x5B18B
+call = "TitlePressStart"
+on_true = 0x5B190
+
+# Third-person camera. Direct native relative mouse look bypasses stick deadzones and FrameStep0.
+[[hook]]
+at = 0x87A57
+call = "CameraMouseLook"
+on_true = 0x87ADF
+
+# First-person / IRIS scanner camera. Replace stick deltas directly after fstp.
+[[hook]]
+at = 0x86369
+after = true
+call = "ScannerMouseLook"
+
+# Combat targeting (0xD9B56). Inject discrete wheel target-switch taps after fstp [ebx+0x3D8].
+[[hook]]
+at = 0xD9B7A
+after = true
+call = "CombatTargetSwitch"
+
+# Replace guest 40% per-axis thumbstick deadzone with smooth radial deadzone for physical controllers.
+[[hook]]
+at = 0x32D97
+after = true
+call = "ControllerRadialDeadzone"
+
+# Third-person camera. Integrate the stick deflections after dead zones.
+[[hook]]
+at = 0x87A71
+after = true
+call = "ControllerCameraYaw"
+[[hook]]
+at = 0x87A8B
+call = "ControllerCameraPitch"
+on_true = 0x87ADF
+[[hook]]
+at = 0x87AC8
+after = true
+call = "FrameStep0"
+
+# Exponential follow filters, target and displayed position respectively.
+[[hook]]
+at = 0x87B24
+after = true
+call = "CameraFollow"
+[[hook]]
+at = 0x880ED
+after = true
+call = "CameraFollow"
+
+# Pitch return and zoom multiply the residual directly.
+[[hook]]
+at = 0x87B80
+call = "CameraPitchReturn"
+on_true = 0x87B88
+[[hook]]
+at = 0x87BD0
+call = "CameraZoom"
+on_true = 0x87BD8
+
+# Automatic yaw and obstacle avoidance use the same orbit function.
+[[hook]]
+at = 0x872FE
+call = "CameraRecenter"
+on_true = 0x87302
+[[hook]]
+at = 0x87367
+call = "CameraAutoTurn"
+on_true = 0x8736A
+[[hook]]
+at = 0x877F0
+call = "CameraAvoidance"
+
+# Count lockout, recenter and collision hold intervals in console ticks.
+[[hook]]
+at = 0x87AFC
+call = "BetweenWorldTicks"
+on_true = 0x87B00
+[[hook]]
+at = 0x87B0A
+call = "BetweenWorldTicks"
+on_true = 0x87B1E
+[[hook]]
+at = 0x87E58
+call = "BetweenWorldTicks"
+on_true = 0x87E65
+
+# Expand the fullscreen bloom composite quad to the widened 16:9 backbuffer bounds.
+[[hook]]
+at = 0x467B1
+call = "ExpandBloomQuad"
+
+# ABPickup sets bit 11 on its scene object at 0xF66F4. Its visible
+# update passes a fixed six degrees to RwFrameRotate each world pass.
+[[hook]]
+at = 0x1D5D6
+call = "PickupRotation"
+
+# Use the outer iteration for the message draw guard only. The matching
+# update guard at 0x376F8 must still run once per simulation tick.
+[[hook]]
+at = 0x37819
+call = "MessageDrawIteration"
+
+# Shared particle simulation (0x4C5B0). The separate +0xED path already
+# reads world seconds. Keep dynamic particle output running every pass.
+[[hook]]
+at = 0x4CAAD
+call = "BetweenWorldTicks"
+on_true = 0x4CAE4
+
+# Don't retire an empty emitter before its first scheduled emission.
+[[hook]]
+at = 0x4CAED
+call = "BetweenWorldTicks"
+on_true = 0x4CB04
+
+# Integrate position continuously. Apply the velocity impulse, drag
+# and integer particle age once per console tick.
+[[hook]]
+at = 0x4DC32
+after = true
+call = "ParticleMotionStep"
+
+[[hook]]
+at = 0x4DC85
+call = "ParticleVelocityTick"
+on_true = 0x4DCE9
+
+# Destructible object animations use authored increments per logic pass.
+# Keep the end test and both looping and finite RenderWare advances in sync.
+[[hook]]
+at = 0x10726A
+after = true
+call = "LoopAnimationStep"
+
+[[hook]]
+at = 0x107289
+after = true
+call = "ObjectAnimationEndTest"
+
+[[hook]]
+at = 0x1072A2
+after = true
+call = "ObjectAnimationStep"
+
+# Full map only. Keep drawing the marker on every pass while advancing
+# the byte alpha oscillator once per console tick. Radar branches past it.
+[[hook]]
+at = 0xF290A
+call = "HoldMapPulse"
+on_true = 0xF2952
+
+# Action blend weights. Scale only the quotient of one and a frame count.
+[[hook]]
+at = 0xB8ECF
+after = true
+call = "FrameStep0"
+[[hook]]
+at = 0xB901B
+after = true
+call = "FrameStep0"
+[[hook]]
+at = 0xB937A
+after = true
+call = "FrameStep0"
+[[hook]]
+at = 0xB949A
+after = true
+call = "FrameStep0"
+[[hook]]
+at = 0xBAEAF
+after = true
+call = "FrameStep0"
+[[hook]]
+at = 0xBAF89
+after = true
+call = "FrameStep0"
+[[hook]]
+at = 0xBB06F
+after = true
+call = "FrameStep0"
+[[hook]]
+at = 0xC0821
+after = true
+call = "FrameStep0"
+[[hook]]
+at = 0xC4467
+after = true
+call = "FrameStep0"
+[[hook]]
+at = 0xC4927
+after = true
+call = "FrameStep0"
+[[hook]]
+at = 0xCFCBC
+after = true
+call = "FrameStep0"
+[[hook]]
+at = 0xCFF05
+after = true
+call = "FrameStep0"
+[[hook]]
+at = 0xBAE22
+after = true
+call = "FrameStep1"
+[[hook]]
+at = 0xBAEFD
+after = true
+call = "FrameStep1"
+[[hook]]
+at = 0xC4B0C
+after = true
+call = "FrameStep1"
+[[hook]]
+at = 0xD6669
+after = true
+call = "FrameStep1"
+
+# Paired blend-in and blend-out ramps using controller+0x4B0.
+[[hook]]
+at = 0xBD526
+after = true
+call = "FrameStep0"
+[[hook]]
+at = 0xBDCE0
+after = true
+call = "FrameStep0"
+[[hook]]
+at = 0xBDF13
+after = true
+call = "FrameStep0"
+[[hook]]
+at = 0xD1F1E
+after = true
+call = "FrameStep0"
+[[hook]]
+at = 0xD22E9
+after = true
+call = "FrameStep0"
+[[hook]]
+at = 0xD2B3A
+after = true
+call = "FrameStep0"
+[[hook]]
+at = 0xD2E18
+after = true
+call = "FrameStep0"
+[[hook]]
+at = 0xD35E3
+after = true
+call = "FrameStep0"
+[[hook]]
+at = 0xBD5B4
+after = true
+call = "FrameStep1"
+[[hook]]
+at = 0xBDF91
+after = true
+call = "FrameStep1"
+[[hook]]
+at = 0xD20B7
+after = true
+call = "FrameStep1"
+[[hook]]
+at = 0xD23AB
+after = true
+call = "FrameStep1"
+[[hook]]
+at = 0xD2C0D
+after = true
+call = "FrameStep1"
+[[hook]]
+at = 0xD2EDA
+after = true
+call = "FrameStep1"
+[[hook]]
+at = 0xD368B
+after = true
+call = "FrameStep1"
+
+# The lead-in is measured in whole console frames, independent of render dt.
+[[hook]]
+at = 0xBD3BA
+call = "BlendLead2"
+[[hook]]
+at = 0xBDDA0
+call = "BlendLead2"
+[[hook]]
+at = 0xD1DF5
+call = "BlendLead2"
+[[hook]]
+at = 0xD2107
+call = "BlendLead2"
+[[hook]]
+at = 0xD28B5
+call = "BlendLead2"
+[[hook]]
+at = 0xD2C5D
+call = "BlendLead2"
+[[hook]]
+at = 0xD3402
+call = "BlendLead1"
+
+# Contextual actions. Advance the blend and its paired translation/yaw together.
+[[hook]]
+at = 0xBE839
+after = true
+call = "FrameStep0"
+[[hook]]
+at = 0xBF1E3
+after = true
+call = "FrameStep0"
+[[hook]]
+at = 0xBF9C1
+after = true
+call = "FrameStep0"
+[[hook]]
+at = 0xBFCD2
+after = true
+call = "FrameStep0"
+[[hook]]
+at = 0xC013F
+after = true
+call = "FrameStep0"
+[[hook]]
+at = 0xBF1F7
+after = true
+call = "FrameStep0"
+[[hook]]
+at = 0xBFE47
+after = true
+call = "FrameStep0"
+[[hook]]
+at = 0xBFE5F
+after = true
+call = "FrameStep0"
+[[hook]]
+at = 0xC02B9
+after = true
+call = "FrameStep0"
+[[hook]]
+at = 0xC02D1
+after = true
+call = "FrameStep0"
+[[hook]]
+at = 0xBF214
+after = true
+call = "ActionPositionY"
+[[hook]]
+at = 0xBF22C
+after = true
+call = "ActionPositionZ"
+[[hook]]
+at = 0xBFA14
+after = true
+call = "FrameStepEdx"
+[[hook]]
+at = 0xBFA39
+after = true
+call = "FrameStepEdx"
+[[hook]]
+at = 0xBFA30
+after = true
+call = "FrameStepEcx"
+[[hook]]
+at = 0xBFE71
+after = true
+call = "FrameStepEax"
+[[hook]]
+at = 0xC02E3
+after = true
+call = "FrameStepEax"
+
+# ABAnimRotate forms an absolute angle from a console-frame index / rate.
+[[hook]]
+at = 0x9289D
+call = "RotationPhase"
+[[hook]]
+at = 0x9291F
+call = "BetweenWorldTicks"
+on_true = 0x92922
+
+# ABClumpHanim passes the same step to the hierarchy and its local clock.
+[[hook]]
+at = 0x9332E
+after = true
+call = "FrameStepEcx"
+[[hook]]
+at = 0x93338
+after = true
+call = "FrameStep0"
+[[hook]]
+at = 0xFF799
+after = true
+call = "FrameStep0"
+[[hook]]
+at = 0x933AA
+after = true
+call = "ReverseClumpTime"
+
+# Discrete UV sequence, signal-light pattern, binary sequence and 13-frame display.
+[[hook]]
+at = 0x4D437
+call = "BetweenWorldTicks"
+on_true = 0x4D472
+[[hook]]
+at = 0x100B61
+call = "BetweenWorldTicks"
+on_true = 0x100C55
+[[hook]]
+at = 0xEFECF
+call = "BetweenWorldTicks"
+on_true = 0xEFF21
+[[hook]]
+at = 0xF1EDF
+call = "BetweenWorldTicks"
+on_true = 0xF1EE2
+
+# Two-pass action gates. Keep advancing their skeletal clips every render.
+[[hook]]
+at = 0xBAD7C
+call = "BetweenWorldTicks"
+on_true = 0xBAD7D
+[[hook]]
+at = 0xBADEC
+call = "BetweenWorldTicks"
+on_true = 0xBADED
+
+# Menu UV animation fixed pushes. Leave the measured interval at 5CE68 alone.
+[[hook]]
+at = 0x5D2B0
+after = true
+call = "MenuMaterialStep"
+[[hook]]
+at = 0x5D741
+after = true
+call = "MenuMaterialStep"
+[[hook]]
+at = 0x5D85A
+after = true
+call = "MenuMaterialStep"
+[[hook]]
+at = 0x5D95E
+after = true
+call = "MenuMaterialStep"
+[[hook]]
+at = 0x5DADB
+after = true
+call = "MenuMaterialStep"
+[[hook]]
+at = 0x5DE74
+after = true
+call = "MenuMaterialStep"
+
+# Two colour oscillators alternate between 0 and 1 in steps of 0.1.
+[[hook]]
+at = 0x7A931
+call = "PulseUp"
+[[hook]]
+at = 0x7C66D
+call = "PulseUp"
+[[hook]]
+at = 0x7A963
+call = "PulseDown"
+[[hook]]
+at = 0x7C69F
+call = "PulseDown"
+
+# Fixed increments following skeletal blends and the associated action layers.
+[[hook]]
+at = 0xBEF85
+after = true
+call = "BlendForty"
+[[hook]]
+at = 0xBF019
+after = true
+call = "BlendForty"
+[[hook]]
+at = 0xC3C28
+after = true
+call = "BlendThirty"
+[[hook]]
+at = 0xC770A
+after = true
+call = "BlendThirty"
+[[hook]]
+at = 0xD791E
+after = true
+call = "BlendThirty"
+[[hook]]
+at = 0xD7AF6
+after = true
+call = "BlendThirty"
+[[hook]]
+at = 0xD4BCD
+after = true
+call = "BlendQuarter"
+[[hook]]
+at = 0xC4E3B
+after = true
+call = "LayerBlend"
+[[hook]]
+at = 0xC3CE9
+after = true
+call = "LayerEndTest"
+[[hook]]
+at = 0xC3CF9
+after = true
+call = "ObjectAnimationStep"
+[[hook]]
+at = 0xC3D27
+after = true
+call = "ObjectAnimationStep"
+
+# Half-error pose filters use exponential retention, unlike linear blends.
+[[hook]]
+at = 0xC1C93
+after = true
+call = "PoseGain0"
+[[hook]]
+at = 0xC31E3
+after = true
+call = "PoseGain0"
+[[hook]]
+at = 0xC1545
+after = true
+call = "PoseGain2"
+[[hook]]
+at = 0xC2A79
+after = true
+call = "PoseGain2"
+
+# Pause menu and HUD ramps, independent of world pause state.
+[[hook]]
+at = 0x5968B
+after = true
+call = "PauseFade"
+[[hook]]
+at = 0x59CB0
+after = true
+call = "MenuFade"
+[[hook]]
+at = 0x3BBD0
+after = true
+call = "HudFade"
+
+# ABPeriodic stores a console tick count, including when spawned in active logic.
+[[hook]]
+at = 0x7371A
+after = true
+call = "PeriodicInterval"
+[[hook]]
+at = 0x734BA
+call = "BetweenWorldTicks"
+on_true = 0x734ED
+
+# Keep the byte envelope discrete. Interpolate only the rendered brightness.
+[[hook]]
+at = 0x4C61C
+call = "BetweenWorldTicks"
+on_true = 0x4C67F
+[[hook]]
+at = 0x4C8CB
+after = true
+call = "EmitterBrightness"
+
+# Directional action hysteresis counts six consecutive logic ticks.
+[[hook]]
+at = 0xDA176
+call = "BetweenWorldTicks"
+on_true = 0xDA353
+[[hook]]
+at = 0xDA329
+call = "BetweenWorldTicks"
+on_true = 0xDA350
+
+# Preserve the two eleven-tick scripted state transitions and door timeouts.
+[[hook]]
+at = 0xF2B58
+call = "BetweenWorldTicks"
+on_true = 0xF2BC8
+[[hook]]
+at = 0xF3554
+call = "BetweenWorldTicks"
+on_true = 0xF361C
+[[hook]]
+at = 0xFF996
+call = "BetweenWorldTicks"
+on_true = 0xFF9B5
+[[hook]]
+at = 0xE7303
+call = "BetweenWorldTicks"
+on_true = 0xE7304
+
+# Active RT aiming camera (sub_00084890, vtable 0x2EB3EC).
+[[hook]]
+at = 0x84AF4
+call = "AimCameraExcessYaw"
+[[hook]]
+at = 0x84BF6
+after = true
+call = "AimCameraNudge0"
+[[hook]]
+at = 0x84C12
+after = true
+call = "AimCameraNudge2"
+[[hook]]
+at = 0x84C65
+call = "AimCameraDistGain"
+on_true = 0x84C69
+[[hook]]
+at = 0x84DC5
+after = true
+call = "CameraFollow"
+[[hook]]
+at = 0x84DD3
+after = true
+call = "CameraFollow3"
+[[hook]]
+at = 0x851AD
+call = "BetweenWorldTicks"
+on_true = 0x851BE
+
+# First-person / IRIS scanner / sniper stick movement and rotation (mouse deltas stay unscaled).
+[[hook]]
+at = 0x86277
+after = true
+call = "FrameStep3"
+[[hook]]
+at = 0x862C6
+after = true
+call = "FrameStep3"
+[[hook]]
+at = 0x8632C
+after = true
+call = "FrameStepSt0"
+[[hook]]
+at = 0x86360
+after = true
+call = "FrameStepSt0"
+
+# Rail / spline camera (sub_00082320; 0x823BE already uses kStep).
+[[hook]]
+at = 0x8232C
+after = true
+call = "CameraFollow"
+[[hook]]
+at = 0x82686
+after = true
+call = "FrameStep1"
+[[hook]]
+at = 0x826E3
+after = true
+call = "FrameStep1"
+[[hook]]
+at = 0x8273B
+after = true
+call = "CameraFollow"
+
+# Follow / look-at camera target smoothing (sub_00083250).
+[[hook]]
+at = 0x83272
+after = true
+call = "CameraFollow1"
+
+# Camera transition linear lerp (sub_00085D20).
+[[hook]]
+at = 0x85E1C
+after = true
+call = "CamTransitionStep"
+
+# Secondary chase camera (sub_00086A50 / sub_000865E0 / sub_000867A0).
+[[hook]]
+at = 0x86674
+after = true
+call = "CameraFollow6"
+[[hook]]
+at = 0x866F9
+after = true
+call = "CameraFollow"
+[[hook]]
+at = 0x86746
+after = true
+call = "CameraFollow"
+[[hook]]
+at = 0x86853
+after = true
+call = "FrameStepSt0"
+[[hook]]
+at = 0x869A9
+after = true
+call = "CameraFollow3"
+[[hook]]
+at = 0x869F4
+after = true
+call = "CameraFollow"
+[[hook]]
+at = 0x86C7D
+call = "BetweenWorldTicks"
+on_true = 0x86C8D
+
+# Third-person camera shake oscillation and -0.96 decay (sub_00087C82).
+[[hook]]
+at = 0x8803C
+call = "BetweenWorldTicks"
+on_true = 0x88046
+[[hook]]
+at = 0x8809B
+call = "BetweenWorldTicks"
+on_true = 0x880A3
+
+# Shared UI/HUD/reticle param animator (sub_00034950, 8 call sites) and panel fade (sub_0003C200, 21 sites).
+[[hook]]
+at = 0x3497F
+after = true
+call = "UiStep0"
+[[hook]]
+at = 0x3C21B
+after = true
+call = "UiStep0"
+[[hook]]
+at = 0x3C299
+after = true
+call = "UiPanelFadeDown"
+
+# Shared damage flash counter (sub_0003B9E0, called from both World and Menu).
+[[hook]]
+at = 0x3BAEF
+call = "BetweenUiTicks"
+on_true = 0x3BAF1
+
+# Fullscreen motion-blur / feedback exponential filter in +0x10 render pass (sub_00046EA0).
+[[hook]]
+at = 0x46F00
+after = true
+call = "MotionBlurTarget"
+[[hook]]
+at = 0x46F0D
+after = true
+call = "MotionBlurRetain"
+
+# Per-particle spin modifier in shared particle system (sub_0004ADF0).
+[[hook]]
+at = 0x4AFA2
+after = true
+call = "FrameStep0"
+[[hook]]
+at = 0x4AFD5
+call = "FrameStepSt0"
+
+# Aiming reticle velocity damping, acceleration, and aim-turn args (sub_00079EC0).
+[[hook]]
+at = 0x7A0CC
+after = true
+call = "ReticleDamp5"
+[[hook]]
+at = 0x7A0EC
+after = true
+call = "ReticleDamp6"
+[[hook]]
+at = 0x7A125
+after = true
+call = "FrameStep1"
+[[hook]]
+at = 0x7A139
+after = true
+call = "FrameStep2"
+[[hook]]
+at = 0x7A260
+call = "FrameStepEdx"
+[[hook]]
+at = 0x7A26D
+call = "FrameStepEax"
+
+# Reticle/HUD render-pass fade step and scanline scroll (sub_0007A280, +0x14 render pass).
+[[hook]]
+at = 0x7A409
+call = "BetweenUiTicks"
+on_true = 0x7A41B
+[[hook]]
+at = 0x7A43D
+call = "BetweenUiTicks"
+on_true = 0x7A459
+[[hook]]
+at = 0x7A5F7
+call = "BetweenUiTicks"
+# Skip only the increment. Preserve height doubling and CMP for JBE at 0x7A606.
+on_true = 0x7A5FA
+
+# Reticle shot recoil 6-tick sequence and countdown counters (sub_0007C240 / sub_0007C60D).
+[[hook]]
+at = 0x7C3D8
+call = "BetweenWorldTicks"
+on_true = 0x7C48A
+[[hook]]
+at = 0x7C9BC
+call = "BetweenWorldTicks"
+on_true = 0x7C9C2
+[[hook]]
+at = 0x7C9C4
+call = "BetweenWorldTicks"
+on_true = 0x7C9CB
+
+# Full Map pan, camera smoothing, tilt/rotate/zoom, and fade alpha (sub_000595D0).
+[[hook]]
+at = 0x59742
+after = true
+call = "MapPanAddX"
+[[hook]]
+at = 0x5976B
+after = true
+call = "MapPanSubX"
+[[hook]]
+at = 0x59794
+after = true
+call = "MapPanSubY"
+[[hook]]
+at = 0x597BD
+after = true
+call = "MapPanAddY"
+[[hook]]
+at = 0x597FC
+after = true
+call = "UiStepSt0"
+[[hook]]
+at = 0x59826
+after = true
+call = "UiStepSt0"
+[[hook]]
+at = 0x5994F
+after = true
+call = "UiFollow1"
+[[hook]]
+at = 0x5999C
+after = true
+call = "UiStepSt0"
+[[hook]]
+at = 0x599BB
+after = true
+call = "UiStepSt0"
+[[hook]]
+at = 0x59A1E
+after = true
+call = "UiFollowScale1"
+[[hook]]
+at = 0x59A3F
+after = true
+call = "UiStepSt0"
+[[hook]]
+at = 0x59AA4
+after = true
+call = "UiStepSt0"
+[[hook]]
+at = 0x59BB4
+after = true
+call = "UiFollowScale1"
+[[hook]]
+at = 0x59BD5
+after = true
+call = "UiStepSt0"
+[[hook]]
+at = 0x59BF4
+after = true
+call = "UiStepSt0"
+[[hook]]
+at = 0x59C53
+after = true
+call = "UiFollowScale1"
+[[hook]]
+at = 0x5A274
+call = "BetweenUiTicks"
+on_true = 0x5A27C
+
+# Map enemy arrow fade-in (sub_000F2760).
+[[hook]]
+at = 0xF2829
+call = "BetweenUiTicks"
+on_true = 0xF282E
+
+# Combat speed ramp missing kStep scaling (sub_000CBED0).
+[[hook]]
+at = 0xCC7C6
+after = true
+call = "FrameStep2"
+[[hook]]
+at = 0xCC7D9
+after = true
+call = "FrameStep3"
+
+# Continuous aiming accuracy / spread decay and recovery (sub_000D97E0 / sub_000DB068).
+[[hook]]
+at = 0xDB86F
+after = true
+call = "SpreadDecay90"
+[[hook]]
+at = 0xDB897
+after = true
+call = "SpreadRecover102"
+[[hook]]
+at = 0xDB8BC
+after = true
+call = "SpreadDecay9757"
+[[hook]]
+at = 0xDB8EB
+after = true
+call = "SpreadDecay9554"
+
+# Stick aim velocity (controller +0x6B0) is accelerated in seconds at
+# 0xD9D06 but stored in degrees per console tick. Scale only the angle
+# argument of RwMatrixRotate, including both matrices in each turn pose.
+# Mouse free-aim turns substitute the exact pixel-driven angle without
+# double timestep scaling while retaining the original turning animation.
+[[hook]]
+at = 0xCADE7
+call = "AimTurnAngleEax"
+[[hook]]
+at = 0xCC036
+call = "AimTurnAngleEax"
+[[hook]]
+at = 0xD8A3F
+call = "AimTurnAngleEcx"
+[[hook]]
+at = 0xD8A7E
+call = "AimTurnAngleEcx"
+[[hook]]
+at = 0xD8CCF
+call = "AimTurnAngleEax"
+[[hook]]
+at = 0xD8D0E
+call = "AimTurnAngleEax"
+
+# Combat sight sway (0x7F960). Only the two phase increments bypass
+# kStep. Both angles feed the guest sine/cosine calculations in radians.
+[[hook]]
+at = 0x7FDF2
+call = "FrameStep1"
+[[hook]]
+at = 0x7FE38
+call = "FrameStep1"

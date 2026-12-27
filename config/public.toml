@@ -1,0 +1,10 @@
+includes = ["bindings.toml", "patches.toml"]
+
+[xbe]
+path = "assets/default.xbe"
+title = 0x53450025
+entry = 0x172650
+xdk = 5849
+out = "generated/game"
+partitions = 64
+code_sections = [".text", "XGRPH", "XMV", "D3D", "D3DX", "DSOUND", "WMADEC", "XACTENG", "XPP"]
