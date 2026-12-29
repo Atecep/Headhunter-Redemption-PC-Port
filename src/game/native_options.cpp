@@ -564,6 +564,16 @@ Str LangNameStr(Lang l) {
     }
 }
 
+void SyncSubtitles(uint8_t* base, uint32_t opts) {
+    // The guest menu inverts the selection index. The subtitle renderer
+    // (0x92164) reads the stored flag directly and exits on zero.
+    if (g_game.hasSubtitles) {
+        X86_MEM32(opts + 0x0Cu) = g_game.subtitles ? 1u : 0u;
+    } else {
+        g_game.subtitles = X86_MEM32(opts + 0x0Cu) != 0;
+    }
+}
+
 void SyncGameSettingsToGuest(uint8_t* base) {
     if (!base) return;
     const uint32_t opts = X86_MEM32(kGuestOptionsPtr);
@@ -571,14 +581,9 @@ void SyncGameSettingsToGuest(uint8_t* base) {
     // Verified polarity from sub_0005A91A / sub_0005BEE0 / sub_00055970 / sub_000559D0:
     //   +0x04 Vibration:  0 = On, 1 = Off
     //   +0x08 FPC:        0 = Normal, 1 = Inverted
-    //   +0x0C Subtitles:  0 = On, 1 = Off
     //   +0x10 Language:   null-terminated 2-char code ("en"/"fr"/"de"/"it"/"es")
     X86_MEM32(opts + 0x04u) = controller_settings::GetSettings().vibration ? 0u : 1u;
-    if (g_game.hasSubtitles) {
-        X86_MEM32(opts + 0x0Cu) = g_game.subtitles ? 0u : 1u;
-    } else {
-        g_game.subtitles = (X86_MEM32(opts + 0x0Cu) == 0);
-    }
+    SyncSubtitles(base, opts);
     if (g_game.hasFpcInvert) {
         X86_MEM32(opts + 0x08u) = g_game.fpcInvert ? 1u : 0u;
     } else {
@@ -1346,8 +1351,11 @@ uint32_t XboxLanguageId() {
     }
 }
 
-void AppendMainMenuExit(X86Context& ctx, uint8_t* base, uint32_t gsTitleAddr) {
+void OnMainMenuBuilt(X86Context& ctx, uint8_t* base, uint32_t gsTitleAddr) {
     if (!base || !gsTitleAddr) return;
+    // Restore the saved choice even when the player never opens Options.
+    if (const uint32_t opts = X86_MEM32(kGuestOptionsPtr)) SyncSubtitles(base, opts);
+
     const uint32_t mainMenu = gsTitleAddr + 0x54u;
     g_menu.mainMenuAddr = mainMenu;
     g_menu.exitDialogOpen = false;

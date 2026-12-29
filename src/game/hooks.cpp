@@ -1015,7 +1015,7 @@ X86_EXTERN_FUNC(__imp__sub_0005A800);
 X86_FUNC(sub_0005A800) {
     const uint32_t gsTitle = ctx.ecx;
     __imp__sub_0005A800(ctx, base);
-    native_options::AppendMainMenuExit(ctx, base, gsTitle);
+    native_options::OnMainMenuBuilt(ctx, base, gsTitle);
 }
 
 X86_EXTERN_FUNC(__imp__sub_0005F1D0);

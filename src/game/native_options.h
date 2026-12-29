@@ -42,8 +42,8 @@ void SaveGameSettings(void* tomlTable);
 // for app::kGame.language so original assets initialize in the chosen language.
 uint32_t XboxLanguageId();
 
-// Appends separator + localized "Exit Game" (action 0x68) to GSTitle Main Menu ([GSTitle+0x54]).
-void AppendMainMenuExit(X86Context& ctx, uint8_t* base, uint32_t gsTitleAddr);
+// Syncs subtitles and appends separator + localized "Exit Game" (action 0x68) to GSTitle Main Menu ([GSTitle+0x54]).
+void OnMainMenuBuilt(X86Context& ctx, uint8_t* base, uint32_t gsTitleAddr);
 
 // Called from GSMenu::OptionsUpdate (sub_000583C0) to keep tab switching locked
 // while inside Pause Options and restore it cleanly on exit.
