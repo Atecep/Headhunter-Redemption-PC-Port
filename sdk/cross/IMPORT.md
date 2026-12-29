@@ -24,3 +24,7 @@ Selective, subsystem-by-subsystem integration of MIT-licensed code from [XboxXBE
 - **Phase 5 (Modern features & tools):** `colour_blind.h` (Machado 2009 + Fidaner daltonize, `012e8a5`/`9fe39bb`), `guest_time.cpp` (`090e822`), `focus_pause.cpp` (`d436087`), `xbe_symbols --update` (`3756ce0`), and Zydis / Vulkan-Headers notices (`24bf7bf`).
 
 See `validation/UPSTREAM-SYNC-EXPANSION-SUMMARY.md` and `validation/UPSTREAM-SYNC-TRACKING.md` for full traceability.
+
+## Crimson Sea graphics consolidation (2026-12-27)
+
+Selective integration from Crimson-Sea-PC-Port, phase 2.11.3, on XBER-Cross `3fcd967`. The `088a022` SDK sync supplied the named DMA stream initializer. The final graphics changes from `2e32a83`, `be77ff0`, `ca0f925`, `3039941` and `67beea5` cover geometry, region fences, texture processing and Vulkan command recording. Title adapters and uncapped diagnostics remain in the port. See the [integration and validation record](../validation/CRIMSON-SEA-PERFORMANCE-CONSOLIDATION.md).

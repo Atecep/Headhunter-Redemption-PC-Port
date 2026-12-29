@@ -3,9 +3,12 @@
 // DirectSound (XDK 5849) on a host software mixer. Buffers and streams are read from guest memory as they play.
 #include <algorithm>
 #include <atomic>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
+#include <cstring>
+#include <numbers>
 #include <deque>
 #include <map>
 #include <optional>
@@ -142,7 +145,6 @@ constexpr uint32_t kPacketPending = 0x8000000A, kFlushed = 0x80004004;  // E_PEN
 constexpr uint32_t kInvalidCall = 0x88780032u;                          // DSERR_INVALIDCALL
 constexpr uint32_t kFail = 0x80004005u;                                 // E_FAIL
 constexpr uint32_t kEarsFlags = 0x200010u;   // DSBCAPS_CTRL3D | XACT listener-placed flag
-constexpr uint32_t kDataFlags = 0x400010u;   // DSBCAPS_CTRL3D | XACT precomputed voice data flag
 constexpr uint32_t kMuteMaxFlag = 0x20000u;  // DSBCAPS_MUTE3DATMAXDISTANCE
 constexpr uint32_t kFrame = 32;              // internal mixer block size (console voice processor step)
 
@@ -152,6 +154,24 @@ struct Packet {
 };
 
 namespace spatial = dsound::spatial;
+
+dsound::HrtfTables g_hrtf;
+
+// One history per mix-in. The DSP consumes a pair of ear signals from the
+// sum of the inputs, including the end of the previous mixer pull.
+struct EarBus {
+    static constexpr unsigned reach = dsound::EarFilter::kReach;
+    std::vector<float> samples;
+    unsigned tail = 0;
+
+    void Begin(uint32_t frames) {
+        if (!samples.empty()) {
+            std::memmove(samples.data(), samples.data() + samples.size() - reach, reach * sizeof(float));
+        }
+        samples.resize(reach + frames);
+        std::fill(samples.begin() + reach, samples.end(), 0.f);
+    }
+};
 
 struct Voice {
     uint32_t obj = 0;
@@ -190,12 +210,15 @@ struct Voice {
     int32_t bin_mb[32] = {};  // by mix bin
     spatial::Settings<spatial::Source> spatial_state;
     uint32_t output = 0;  // submix buffer, if any
-    bool use_data = false;
-    bool has_data = true;
+    spatial::VoiceMode mode;
     bool ears = false;
     bool mute_past_max = false;
     uint32_t voice_data[14] = {};  // DS3DVOICEDATA, same masked dwords as the guest
-    bool is3d = false;
+    const uint8_t* ear_pair = nullptr;  // rows owned by the loaded XBE
+    bool swap_ears = false;
+    bool stored_2d = false;
+    bool has_front_rear = false;
+    EarBus bus;
     // envelope generators: [0] = DSEG_MULTI (pitch/filter), [1] = DSEG_AMPLITUDE (volume/release)
     struct Envelope {
         enum Phase : uint8_t { Off = 0, Delay, Attack, Hold, Decay, Sustain, Release, Done };
@@ -390,13 +413,13 @@ float Levels(const Voice& v, float g[2][2]) {
             uint32_t b = bin[s];
             if (speakers && (b == 3 || b > 9)) continue;  // sub and effect sends
             int32_t mb = SlotVolumeMb(v, *route, b);
-            if (v.use_data) {
+            if (v.mode.use_data && !v.stored_2d) {
                 mb += int32_t(v.voice_data[1]) + int32_t(v.voice_data[2]);
                 if (b == 2) mb += int32_t(v.voice_data[6]);
                 else if (b == 6 || b == 7) mb += int32_t(v.voice_data[5]);
             }
             float x = std::ldexp(Db(mb) * (b == 2 ? 0.707f : 1.0f), -g_bin_headroom[b]);
-            if (v.use_data && (b == 8 || b == 9)) x = 0;  // back crosstalk pair is silent on stereo
+            if (v.mode.use_data && (b == 8 || b == 9)) x = 0;  // back crosstalk pair is silent on stereo
             // even bins are left, odd right, 2 is the centre
             if (!speakers || b == 2 || !(b & 1)) g[c][0] = std::max(g[c][0], x);
             if (!speakers || b == 2 || (b & 1)) g[c][1] = std::max(g[c][1], x);
@@ -406,7 +429,7 @@ float Levels(const Voice& v, float g[2][2]) {
     // to each input before summing, even when the mix-in has no PCM itself.
     float pitch = 1;
     auto apply = [&](const Voice& stage) {
-        if (!stage.is3d || stage.use_data) return;
+        if (!stage.mode.UsesSpatialMix()) return;
         const auto& src = stage.spatial_state.current;
         if (stage.mute_past_max && src.mode != 2) {
             const auto d = (src.mode == 1 ? src.position : src.position - g_listener.current.position).Length();
@@ -757,25 +780,93 @@ void NotifyPlayback(Voice& v, double step) {
     }
 }
 
+// Verified stereo XACT layout only. A speaker-only voice or an ordinary
+// CTRL3D stage keeps the existing Levels / SendRawBin path.
+bool UsesEarBus(const Voice& route) {
+    if (!route.mode.use_data || route.stored_2d || !route.ear_pair || route.nbins != 5) return false;
+    uint32_t mask = 0;
+    for (unsigned i = 0; i < route.nbins; ++i) mask |= 1u << route.bin[i];
+    return mask == ((1u << 2) | (15u << 6));
+}
+
+// XDK 5849 clamps the common term before adding slot-specific
+// terms. The upstream voice feeds the mix-in with its common gain only.
+int CommonMb(const Voice& v) {
+    if (!v.mode.use_data) return 0;
+    return int(std::clamp<int64_t>(int64_t(int32_t(v.voice_data[1])) + int32_t(v.voice_data[2]), -10000, 0));
+}
+
+float EarSlotGain(const Voice& v, unsigned bin) {
+    const auto* w = v.voice_data;
+    const int64_t common = int64_t(CommonMb(v)) + int32_t(w[7]);
+    const auto gain = [&](unsigned slot, int64_t mb) {
+        return std::ldexp(Db(SlotVolumeMb(v, v, slot) + int(std::clamp<int64_t>(mb, -10000, 0))),
+                          -g_bin_headroom[slot]);
+    };
+    const float front = gain(bin, common + int32_t(w[3]) + int32_t(w[bin == 2 ? 6 : 5]));
+    if (bin == 2 || !v.has_front_rear || int32_t(w[4]) <= -10000) return front;
+    // The stored data splits power between front and rear and applies
+    // word 4 to slots 8/9. Stereo has one full-azimuth HRTF pair.
+    // Fold their power before filtering, never send a second dry signal.
+    return std::hypot(front, gain(bin + 2, common + int32_t(w[4])));
+}
+
+void MixEars(Voice& route, uint32_t frames, float* bins, bool crosstalk, float* out, uint32_t stride) {
+    const auto* pair = route.ear_pair;
+    dsound::EarFilter left(pair + (route.swap_ears ? dsound::HrtfTables::kRowBytes : 0));
+    dsound::EarFilter right(pair + (route.swap_ears ? 0 : dsound::HrtfTables::kRowBytes));
+    const float l = EarSlotGain(route, 6), r = EarSlotGain(route, 7), center = EarSlotGain(route, 2);
+    auto& bus = route.bus;
+    for (uint32_t i = 0; i < frames; ++i) {
+        const float* sample = bus.samples.data() + EarBus::reach + i;
+        float* dst = bins ? bins + size_t(i) * dsp::kBins : out + size_t(i) * stride;
+        dst[crosstalk ? 6 : 0] += left.Run(sample) * l;
+        dst[crosstalk ? 7 : 1] += right.Run(sample) * r;
+        if (bins || stride == 6) dst[2] += *sample * center;
+        else {
+            const float c = *sample * center * (std::numbers::sqrt2_v<float> / 2);
+            dst[0] += c;
+            dst[1] += c;
+        }
+    }
+}
+
 void RenderMix(float* out, uint32_t frames, bool six_ch) {
     const uint32_t out_ch = six_ch ? audio::kSurroundChannels : 2;
     std::memset(out, 0, frames * out_ch * sizeof(float));
     std::lock_guard<std::recursive_mutex> lock(g_lock);
     const bool use_dsp = dsp::Loaded();
+    const bool surround = six_ch && audio::IsSurround();
     thread_local std::vector<float> dsp_bins;
     if (use_dsp) {
         dsp_bins.assign(size_t(frames) * dsp::kBins, 0.0f);
+    }
+    const bool stereo = !surround && !audio::IsMono();
+    for (auto& [id, route] : g_voices) {
+        if (!route.bus.tail) continue;
+        if (!stereo || !UsesEarBus(route)) route.bus = {};
+        else route.bus.Begin(frames);
     }
     auto now = std::chrono::steady_clock::now();
     auto* capture = audio_capture::Enabled() ? &audio_capture::Get() : nullptr;
     if (capture) { capture->count = frames; capture->source.resize(frames*2); }
     for (auto& [obj, v] : g_voices) {
         if (v.paused || v.sync || (v.stream ? !v.active : !v.playing)) continue;
-        float g[2][2];
-        const float doppler = Levels(v, g);
-        const Voice* route = &v;
+        float g[2][2]{};
+        float doppler = 1;
+        Voice* route = &v;
         if (auto it = g_voices.find(v.output); v.output && it != g_voices.end() && &it->second != &v)
             route = &it->second;
+        const bool spatialized = v.mode.UsesSpatialMix() || route->mode.UsesSpatialMix();
+        EarBus* bus = nullptr;
+        if (stereo && !spatialized && !v.stored_2d && route != &v && v.channels == 1 && UsesEarBus(*route)) {
+            bus = &route->bus;
+            if (!bus->tail) bus->Begin(frames);
+            bus->tail = frames + EarBus::reach;
+            g[0][0] = g[0][1] = Db(v.volume_mb - v.headroom_mb + CommonMb(v));
+        } else {
+            doppler = Levels(v, g);
+        }
         if (capture) { capture->Voice(v,g); std::fill(capture->source.begin(),capture->source.end(),0.f); }
         uint32_t base = v.data + v.play_start;
         const double voice_rate = v.has_pitch
@@ -914,13 +1005,15 @@ void RenderMix(float* out, uint32_t frames, bool six_ch) {
                 if (capture) { capture->source[i*2]=a; capture->source[i*2+1]=b; }
                 const float l = a * g[0][0] + b * g[1][0];
                 const float r = a * g[0][1] + b * g[1][1];
-                if (use_dsp) {
+                if (bus) {
+                    bus->samples[EarBus::reach + i] += l;
+                } else if (use_dsp) {
                     float* dst = dsp_bins.data() + size_t(i) * dsp::kBins;
                     dst[0] += l;
                     dst[1] += r;
                     for (uint32_t s = 0; s < route->nbins; ++s) {
                         const uint32_t bin = route->bin[s];
-                        if (bin >= 2 && bin < dsp::kBins) {
+                        if (bin < dsp::kBins && spatial::SendRawBin(bin, spatialized, surround)) {
                             const float sg = std::ldexp(Db(SlotVolumeMb(v, *route, bin)), -g_bin_headroom[bin]);
                             dst[bin] += 0.5f * (a + b) * sg;
                         }
@@ -959,6 +1052,18 @@ void RenderMix(float* out, uint32_t frames, bool six_ch) {
         }
         if (capture) capture->Write("voice-"+std::to_string(obj),capture->source.data());
     }
+    std::optional<bool> reads_ears;
+    for (auto& [id, route] : g_voices) {
+        auto& bus = route.bus;
+        if (!bus.tail) continue;
+        if (!reads_ears) reads_ears = use_dsp && dsp::ReadsFrontCrosstalk();
+        const bool crosstalk = *reads_ears;
+        if (capture) capture->Route(id, std::bit_cast<float>(route.voice_data[10]), std::bit_cast<float>(route.voice_data[11]),
+                                    EarSlotGain(route, 6), EarSlotGain(route, 7), EarSlotGain(route, 2), crosstalk);
+        MixEars(route, frames, use_dsp ? dsp_bins.data() : nullptr, crosstalk, out, out_ch);
+        bus.tail -= std::min(frames, bus.tail);
+        if (!bus.tail) bus.samples.clear();
+    }
     if (use_dsp) {
         dsp::Run(dsp_bins.data(), frames);
         if (six_ch) {
@@ -975,9 +1080,9 @@ void RenderMix(float* out, uint32_t frames, bool six_ch) {
             }
         }
     }
-    if (capture) capture->Write("premix",out);
+    if (capture) capture->Write(six_ch ? "premix6" : "premix", out, out_ch);
     for (uint32_t i = 0; i < frames * out_ch; i++) out[i] = audio::CutAtFullScale(out[i]);
-    if (capture) capture->Write("mixer",out);
+    if (capture) capture->Write(six_ch ? "mixer6" : "mixer", out, out_ch);
     // Mixer-side proof: peak of what was just mixed, plus a throttled census.
     for (uint32_t i = 0; i < frames * out_ch; i++) g_stat_peak = std::max(g_stat_peak, std::fabs(out[i]));
     if (++g_stat_renders % 500 == 0) {
@@ -1025,6 +1130,11 @@ void Run(X86Context& ctx, std::vector<Done>& done) {
 void Start() {
     if (g_started) return;
     g_started = true;
+#if HAS_DirectSoundUseFullHRTF && !HAS_DirectSoundUseLightHRTF
+    // With both selectors linked the active table is ambiguous. Leave
+    // selection to the guest and retain conventional mixing in that case.
+    if (g_image) g_hrtf.Find(g_image->file);
+#endif
     audio::StartOutput6(Render6);
     // for a title that never calls DirectSoundDoWork: its callbacks come from here instead
     StartHostThread("dsound", [](X86Context& ctx) {
@@ -1091,9 +1201,8 @@ uint32_t NewBuffer(uint32_t desc, uint32_t out) {
     uint32_t flags = R32(desc + 4), bytes = R32(desc + 8);  // DSBUFFERDESC: size, flags, bytes, format, mix bins
     ReadFormat(v, R32(desc + 12));
     SetBins(v, R32(desc + 16));
-    v.is3d = flags & 0x10;  // DSBCAPS_CTRL3D
+    v.mode = spatial::VoiceMode(flags);
     v.ears = (flags & kEarsFlags) != 0;
-    v.has_data = v.use_data = (flags & kDataFlags) != 0;
     v.mute_past_max = (flags & kMuteMaxFlag) != 0;
     v.headroom_mb = DefaultHeadroomMb(flags);
     v.headroom = Db(-v.headroom_mb);
@@ -1845,9 +1954,8 @@ static void InitStreamVoice(uint32_t desc, uint32_t obj) {
     v.callback = R32(desc + 12);
     v.context = R32(desc + 16);
     SetBins(v, R32(desc + 20));
-    v.is3d = flags & 0x10;  // DSBCAPS_CTRL3D
+    v.mode = spatial::VoiceMode(flags);
     v.ears = (flags & kEarsFlags) != 0;
-    v.has_data = v.use_data = (flags & kDataFlags) != 0;
     v.mute_past_max = (flags & kMuteMaxFlag) != 0;
     v.headroom_mb = DefaultHeadroomMb(flags);
     v.headroom = Db(-v.headroom_mb);
@@ -2138,24 +2246,41 @@ uint32_t Use3DVoiceData(uint32_t obj, bool enabled) {
     std::lock_guard<std::recursive_mutex> lock(g_lock);
     Voice* v = Find(obj);
     if (!v) return 0x80070057u;
-    v->use_data = v->has_data && enabled;
-    LOG_FIRST(8, "dsound: voice %08X precomputed 3D=%d", obj, int(v->use_data));
+    v->mode.use_data = v->mode.has_data && enabled;
+    if (!v->mode.use_data) v->bus = {};
+    LOG_FIRST(8, "dsound: voice %08X precomputed 3D=%d", obj, int(v->mode.use_data));
     return 0;
 }
-uint32_t Set3DVoiceData(uint32_t obj, uint32_t data) {
+template<class Tables>
+static uint32_t StoreVoiceData(uint32_t obj, uint32_t data, uint32_t sourceMode, const Tables& tables) {
     std::lock_guard<std::recursive_mutex> lock(g_lock);
     Voice* v = Find(obj);
     if (!v || !data) return 0x80070057u;
-    // Same mask/field contract as the guest at 0026BA2C and the Windows SDK.
+    // DS3DVOICEDATA mask bits select independent groups of dwords.
     static constexpr uint8_t first[8] = {1, 2, 3, 5, 7, 9, 10, 12};
     static constexpr uint8_t count[8] = {1, 1, 2, 2, 2, 1, 2, 2};
     uint32_t flags = R32(data);
-    if (!v->has_data) flags &= 0x40u;
+    if (!v->mode.has_data) flags &= 0x40u;
+    if (sourceMode <= 2 && v->mode.has_data) {
+        v->stored_2d = sourceMode == 2;
+        if (v->stored_2d) v->bus = {};
+    }
+    if (flags & 4) v->has_front_rear = true;
     if (flags & 0xFF) v->voice_data[0] = flags;
+    // XDK 5849 uses signed degrees. The first
+    // row is the left ear for positive azimuth, the right for negative.
+    if ((flags & 0x40) && v->mode.has_data && tables.HasFull()) {
+        const float side = F32(R32(data + 40)), up = F32(R32(data + 44));
+        v->ear_pair = tables.Pair(std::fabs(side), up, false, false);
+        v->swap_ears = side < 0;
+    }
     for (uint32_t bit = 0; bit < 8; bit++)
         if (flags & (1u << bit))
             for (uint32_t k = first[bit]; k < first[bit] + count[bit]; k++) v->voice_data[k] = R32(data + 4*k);
     return 0;
+}
+uint32_t Set3DVoiceData(uint32_t obj, uint32_t data, uint32_t sourceMode) {
+    return StoreVoiceData(obj, data, sourceMode, g_hrtf);
 }
 uint32_t GetVoiceProperties(uint32_t obj, uint32_t out) {
     std::lock_guard<std::recursive_mutex> lock(g_lock);
@@ -2180,7 +2305,7 @@ uint32_t GetVoiceProperties(uint32_t obj, uint32_t out) {
     int32_t pitch = v->has_pitch ? v->pitch : (v->freq ? FrequencyToPitch(v->freq) : FrequencyToPitch(v->rate));
     W32(out + 0x44, uint32_t(std::clamp(pitch, -0x7FFF, 0x1FFF)));
     static constexpr uint8_t data[5] = {1, 2, 9, 7, 8};
-    for (uint32_t i = 0; i < 5; i++) W32(out + 0x48 + i*4, v->use_data ? v->voice_data[data[i]] : 0);
+    for (uint32_t i = 0; i < 5; i++) W32(out + 0x48 + i*4, v->mode.use_data ? v->voice_data[data[i]] : 0);
     return 0;
 }
 HLE_STDCALL(IDirectSoundBuffer_GetVoiceProperties, 2) { return dsound::GetVoiceProperties(a[0], a[1]); }
@@ -2212,10 +2337,10 @@ uint32_t SetLFO(uint32_t obj, uint32_t desc) {
 uint32_t CreateStream(uint32_t desc, uint32_t out) {
     return NewStream(desc, out);
 }
-uint32_t SetRolloffCurve(uint32_t obj, uint32_t points, uint32_t count) {
+uint32_t SetRolloffCurve(uint32_t obj, uint32_t points, uint32_t count, uint32_t apply) {
     std::lock_guard<std::recursive_mutex> lock(g_lock);
     Voice* v = Find(obj);
-    return v ? ApplyRolloffCurve(*v, points, count, 0) : 0x80004005u;
+    return v ? ApplyRolloffCurve(*v, points, count, apply) : 0x80004005u;
 }
 uint32_t SetOutputBuffer(uint32_t obj, uint32_t output) {
     std::lock_guard<std::recursive_mutex> lock(g_lock);

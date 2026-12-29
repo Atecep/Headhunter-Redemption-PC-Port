@@ -1,6 +1,8 @@
 # XBER-Cross — Portable Compatibility Update
 
-A baseline funcional para sincronização dos ports é a tag local anotada **`portable-compatibility-validated`** na branch `xber-cross`. O código validado corresponde a `8a94ee3`. O commit de encerramento altera apenas documentação. Mantêm-se MIT, SDL3, Vulkan e ABI portátil 4.
+A baseline atual para sincronização dos ports é [`023a00c` (Vulkan shutdown)](VULKAN-SHUTDOWN-SYNCHRONIZATION-FIX.md). A correção mantém a ABI 4 e foi validada em Linux. A validação Windows da correção está pendente.
+
+A fase de compatibilidade portátil ficou registada na tag local anotada **`portable-compatibility-validated`** na branch `xber-cross`. O código validado corresponde a `8a94ee3`. O commit de encerramento altera apenas documentação. Mantêm-se MIT, SDL3, Vulkan e ABI portátil 4.
 
 ## Resultados
 

@@ -446,10 +446,11 @@ int32_t g_reverb_index = -1;     // the I3DL2 reverb, driven by SetI3DL2Listener
 uint32_t Word(const Effect& e, uint32_t i) { return R32(e.state + i * 4) & 0xFFFFFF; }
 
 // the buffer at an X memory address; a bin's write address is its read address
-Buffer& At(uint32_t address) {
+uint32_t ReadAddress(uint32_t address) {
     if (address >= kBinWrite && address < kBinRead) address += kBinRead - kBinWrite;
-    return g_x[address];
+    return address;
 }
+Buffer& At(uint32_t address) { return g_x[ReadAddress(address)]; }
 Buffer& Pointer(const Effect& e, uint32_t i) { return At(Word(e, kFirstPointer + i)); }
 
 // one input to up to 8 outputs, a gain each: pointers in, out x8, then the output count and the gains
@@ -669,6 +670,15 @@ void Load(const std::vector<uint8_t>& img, size_t table, const std::vector<uint3
 }
 
 bool Loaded() { return !g_effects.empty(); }
+
+bool ReadsFrontCrosstalk() {
+    for (const Effect& e : g_effects) {
+        if (e.kind != Kind::Crosstalk && e.kind != Kind::Crosstalk3911) continue;
+        if (ReadAddress(Word(e, kFirstPointer)) == kBinRead + 6 * kBinStride &&
+            ReadAddress(Word(e, kFirstPointer + 1)) == kBinRead + 7 * kBinStride) return true;
+    }
+    return false;
+}
 
 void SetReverb(uint32_t effect, const float* p) {
     if (effect >= g_effects.size()) return;

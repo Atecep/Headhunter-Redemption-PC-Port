@@ -1,8 +1,9 @@
 #pragma once
-// Opt-in diagnostic only: interleaved stereo float32 LE at mixer rate (48 kHz).
+// Opt-in diagnostic only: interleaved float32 LE (six channels for *6, stereo otherwise) at mixer rate (48 kHz).
 // Files are process-lifetime and created only under XBE_AUDIO_CAPTURE.
 #include <chrono>
 #include <cstdio>
+#include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <map>
@@ -16,29 +17,47 @@ struct Capture {
     uint64_t frame = 0;
     uint32_t count = 0;
     FILE* events = nullptr;
+    FILE* blocks = nullptr;
     FILE* controls = nullptr;
     std::map<std::string, FILE*> files;
     std::vector<float> source;
     Capture() {
         directory = std::getenv("XBE_AUDIO_CAPTURE");
         std::filesystem::create_directories(directory);
+        blocks = std::fopen((directory+"/blocks.csv").c_str(),"w");
+        if (blocks) std::fputs("file,format,rate,channels,frame,count\n", blocks);
         events = std::fopen((directory+"/events.csv").c_str(),"w");
         if (events) std::fputs("ns,frame,count,event,obj,data,tag,bits,channels,align,rate,freq,pos,volume,headroom,output,g00,g01,g10,g11\n",events);
         controls = std::fopen((directory+"/controls.csv").c_str(),"w");
         if (controls) std::fputs("ns,event,obj,render_pos,reported_pos,value\n",controls);
     }
-    void Write(const std::string& name,const float* pcm) {
+    void Write(const std::string& name,const float* pcm, uint32_t channels = 2) {
         auto& file = files[name];
         if (!file) file = std::fopen((directory+"/"+name+".f32").c_str(),"wb");
         if (file) {
-            std::fseek(file,long(frame*2*sizeof(float)),SEEK_SET);
-            std::fwrite(pcm,sizeof(float),count*2,file);
-            if (frame%48000==0) std::fflush(file);
+            const auto offset = frame * channels * sizeof(float);
+#ifdef _WIN32
+            if (_fseeki64(file, offset, SEEK_SET)) return;
+#else
+            if (fseeko(file, offset, SEEK_SET)) return;
+#endif
+            const size_t samples = size_t(count) * channels;
+            if (std::fwrite(pcm, sizeof(float), samples, file) != samples) return;
+            // The runtime can exit without flushing libc streams. Keep complete pulls.
+            if (std::fflush(file) == 0 && blocks) {
+                std::fprintf(blocks, "%s.f32,f32le,48000,%u,%llu,%u\n", name.c_str(), channels,
+                             (unsigned long long)frame, count);
+                std::fflush(blocks);
+            }
         }
     }
     template<class V> void Voice(const V& v, float g[2][2]) {
         if (events) std::fprintf(events,"%llu,%llu,%u,voice,%u,%u,%u,%u,%u,%u,%u,%u,%.9f,%.9g,%.9g,%u,%.9g,%.9g,%.9g,%.9g\n",
             (unsigned long long)Now(),(unsigned long long)frame,count,v.obj,v.data,v.tag,v.bits,v.channels,v.align,v.rate,v.freq,v.pos,v.volume,v.headroom,v.output,g[0][0],g[0][1],g[1][0],g[1][1]);
+    }
+    void Route(uint32_t obj, float side, float up, float l, float r, float center, bool dsp) {
+        if (events) std::fprintf(events,"%llu,%llu,%u,ears,%u,%g,%g,%g,%g,%g,%d\n",
+            (unsigned long long)Now(),(unsigned long long)frame,count,obj,side,up,l,r,center,int(dsp));
     }
     void Pull(int requested,int supplied) {
         if (events) std::fprintf(events,"%llu,%llu,%u,pull,%d,%d\n",(unsigned long long)Now(),(unsigned long long)frame,count,requested,supplied);
@@ -46,7 +65,13 @@ struct Capture {
     void Control(const char* name,uint32_t obj,double rendered,double reported,uint32_t value) {
         if (controls) std::fprintf(controls,"%llu,%s,%u,%.9f,%.9f,%u\n",(unsigned long long)Now(),name,obj,rendered,reported,value);
     }
-    void Advance() { frame += count; if (events && frame%48000==0) std::fflush(events); }
+    void FinishPull(const float* pcm, uint32_t channels, uint32_t frames) {
+        count = frames;
+        if (channels == 2) Write("stereo", pcm);
+        frame += frames;
+        if (events) std::fflush(events);
+        if (controls) std::fflush(controls);
+    }
 };
 inline Capture& Get() { static Capture state; return state; }
 } // namespace audio_capture

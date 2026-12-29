@@ -114,7 +114,7 @@ void SDLCALL OnGet(void* userdata, SDL_AudioStream* stream, int additional_amoun
             }
         }
         timing.generated_frames += kFrames;
-        if (audio_capture::Enabled()) audio_capture::Get().Advance();
+        if (audio_capture::Enabled()) audio_capture::Get().FinishPull(o->buf, ch, kFrames);
         g_rendered.fetch_add(1, std::memory_order_relaxed);
         float peak = 0.0f;
         for (uint32_t i = 0; i < kFrames * ch; i++) peak = std::max(peak, std::fabs(o->buf[i]));
