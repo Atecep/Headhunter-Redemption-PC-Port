@@ -179,6 +179,73 @@ X86_FUNC(sub_001702A4) {
         fileWork.wait_for(lock, std::chrono::milliseconds(1));
 }
 
+namespace {
+constexpr uint32_t kMovie = 0x3942D8;
+struct MovieService {
+    std::chrono::steady_clock::time_point started{};
+    uint32_t iteration{};
+    unsigned extra{};
+    bool overdue{};
+};
+thread_local MovieService movie;
+}  // namespace
+
+// Observe the guest's own millisecond comparison. At 0x14466C it checks
+// the pending buffer. At 0x14473A it checks a successfully decoded picture
+// (result 1), with the returned PTS still in the caller's stack local.
+X86_EXTERN_FUNC(__imp__sub_0026C659);
+X86_FUNC(sub_0026C659) {
+    const auto caller = X86_MEM32(ctx.esp);
+    __imp__sub_0026C659(ctx, base);
+    if (ctx.esi != kMovie || (caller != 0x14466C && caller != 0x14473A)) return;
+    const auto pts = caller == 0x14466C ? X86_MEM32(kMovie + 0x90) : X86_MEM32(ctx.esp + 8);
+    // Allow ordinary frame pacing jitter. A fresh comparison supersedes
+    // the previous one when both checks run in the same dispatch.
+    movie.overdue = ctx.eax >= pts && ctx.eax - pts >= 40;
+}
+
+X86_EXTERN_FUNC(__imp__sub_00144620);
+X86_FUNC(sub_00144620) {
+    // Only the regular movie update, never the startup retry or manual clock.
+    if (ctx.ecx != kMovie || X86_MEM32(ctx.esp) != 0x143D34 ||
+        !X86_MEM8(0x394378) || X86_MEM32(kMovie + 0x40)) {
+        __imp__sub_00144620(ctx, base);
+        return;
+    }
+
+    // The title can dispatch twice per iteration. Share one budget and
+    // never suppress an original call. A decode already started must finish.
+    using Clock = std::chrono::steady_clock;
+    const auto iteration = X86_MEM32(kIteration);
+    if (movie.iteration != iteration) movie = {Clock::now(), iteration};
+    const auto stack = ctx.esp;
+    for (;;) {
+        const auto previous = X86_MEM32(kMovie + 0x34);
+        movie.overdue = false;
+        __imp__sub_00144620(ctx, base);
+        if (!movie.overdue || !ctx.eax || ctx.eax == previous ||
+            !X86_MEM32(kMovie + 0x44) || X86_MEM32(kMovie + 0x94) ||
+            movie.extra >= 3 || Clock::now() - movie.started >= std::chrono::milliseconds(40))
+            break;
+
+        // Reuse the unchanged return address and argument consumed by ret 4.
+        // Each pass locks and releases its own target, keeps an early frame
+        // pending and returns the most recent due surface to the caller.
+        ++movie.extra;
+        ctx.esp = stack;
+        ctx.ecx = kMovie;
+    }
+
+    // 0x143D41 alternates texture handles independently of the returned
+    // surface. Extra rotations can change parity. Match the two surface
+    // slots populated from those handles at 0x14414B..0x14417D.
+    if (movie.extra && ctx.eax) {
+        auto& selector = X86_MEM32(0x394288);
+        if (ctx.eax == X86_MEM32(kMovie + 0x28)) selector &= ~1u;
+        else if (ctx.eax == X86_MEM32(kMovie + 0x2C)) selector |= 1u;
+    }
+}
+
 // 0x16A570 selects the running logic event. Pausing replaces it with a
 // different message at 0x16A600. Leave inactive and paused dispatch alone.
 X86_EXTERN_FUNC(__imp__sub_0016A820);
