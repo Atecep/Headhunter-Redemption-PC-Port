@@ -1,4 +1,4 @@
-Headhunter: Redemption PC Port v0.8.0
+Headhunter: Redemption PC Port v0.8.1
 Linux x86-64-v2, glibc 2.35 or newer
 
 Extract the complete archive to a writable directory. Place your own supported

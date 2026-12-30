@@ -78,7 +78,7 @@ if (Test-Path "$DependencySources/vulkan-headers") {
 }
 
 $readme = @'
-Headhunter: Redemption – PC Port v0.8.0
+Headhunter: Redemption – PC Port v0.8.1
 Native Vulkan PC Port for Windows and Linux
 Windows x64 portable package
 
