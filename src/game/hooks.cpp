@@ -12,6 +12,7 @@
 #include <bit>
 #include <chrono>
 #include <cmath>
+#include <condition_variable>
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
@@ -141,6 +142,42 @@ void WorldPass(X86Context& ctx, uint8_t* base, Dispatch dispatch) {
     world.betweenTicks = false;
 }
 }  // namespace
+
+namespace {
+constexpr uint32_t kFileQueue = 0x365FA4;
+constexpr uint32_t kFileQueueCount = kFileQueue + 0x10;
+constexpr uint32_t kPriorityFileRequest = 0x365F81;
+std::mutex fileWaitMutex;
+std::condition_variable fileWork;
+}  // namespace
+
+// Both file request producers (0x7263A and 0x726DD) publish the entry
+// before incrementing the count at 0x72571. Don't hold a host lock across
+// guest allocation. Pair notification with the worker's check-to-wait gap.
+X86_EXTERN_FUNC(__imp__sub_00072500);
+X86_FUNC(sub_00072500) {
+    const bool fileRequest = ctx.ecx == kFileQueue;
+    __imp__sub_00072500(ctx, base);
+    if (fileRequest) {
+        std::lock_guard lock(fileWaitMutex);
+        fileWork.notify_one();
+    }
+}
+
+X86_EXTERN_FUNC(__imp__sub_001702A4);
+X86_FUNC(sub_001702A4) {
+    const bool filePoll = X86_MEM32(ctx.esp) == 0x72902 && X86_MEM32(ctx.esp + 4) == 0;
+    // Keep the original non-alertable yield and kernel suspension point.
+    __imp__sub_001702A4(ctx, base);
+    if (!filePoll) return;
+
+    // 0x728FC is also reached after some requests. Recheck both sources
+    // before waiting. The priority path at 0x72711 has no enqueue signal,
+    // so return to the guest loop periodically even without a notification.
+    std::unique_lock lock(fileWaitMutex);
+    if (!X86_MEM32(kFileQueueCount) && !X86_MEM8(kPriorityFileRequest))
+        fileWork.wait_for(lock, std::chrono::milliseconds(1));
+}
 
 // 0x16A570 selects the running logic event. Pausing replaces it with a
 // different message at 0x16A600. Leave inactive and paused dispatch alone.
