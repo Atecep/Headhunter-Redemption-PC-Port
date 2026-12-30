@@ -41,7 +41,7 @@ X86_FUNC(__imp__sub_00076DF0) {}
 X86_FUNC(sub_000110D0) { ctx.eax = 0; }
 
 #ifdef _WIN32
-// lld-link resolves references from unused menu hooks before discarding them.
+// lld-link resolves references from unused hooks before discarding them.
 // The world timing harness must never enter those hooks.
 namespace native_options {
 void SyncPauseTabLock(uint8_t*, uint32_t, bool) { std::abort(); }
@@ -50,6 +50,12 @@ bool OnOpen(X86Context&, uint8_t*, uint32_t, uint32_t) { std::abort(); }
 bool OnUpdate(X86Context&, uint8_t*, uint32_t, uint32_t, uint32_t&) { std::abort(); }
 bool OnRender(X86Context&, uint8_t*, uint32_t, uint32_t) { std::abort(); }
 }
+// File worker and XMV guest routines are outside this harness.
+X86_FUNC(__imp__sub_00072500) { std::abort(); }
+X86_FUNC(__imp__sub_001702A4) { std::abort(); }
+X86_FUNC(__imp__sub_0026C659) { std::abort(); }
+X86_FUNC(__imp__sub_00144620) { std::abort(); }
+
 X86_FUNC(__imp__sub_000583C0) { std::abort(); }
 X86_FUNC(__imp__sub_0005A800) { std::abort(); }
 X86_FUNC(__imp__sub_0005F1D0) { std::abort(); }
